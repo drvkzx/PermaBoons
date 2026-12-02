@@ -205,12 +205,20 @@ void OnCombatEvent(ArcCbtEvent* ev, ArcAgent* src, ArcAgent* dst,
         return;
     }
 
-    // Start the Well of Corruption countdown when this event is received.
-    // The duration is configured by the user in Nexus options (default 40s).
-    // This timer does not apply any historical ArcDPS delay compensation.
-    // Ignore further casts while the current timer is still running.
-    if (ev->skillid == kWellOfCorruptionSkillId && ev->is_statechange == 0 &&
-        ev->buff == 0 && IsLocalSource(ev, src) && dst != nullptr && !IsSelf(dst)) {
+    // The ArcDPS area combat callback is the squad combat feed. Use it for
+    // Well of Corruption so casts from any squad player can start the timer,
+    // not only casts from the local player (combat_local).
+    //
+    // Match a landed strike from a player character to an enemy:
+    // - area/squad callback only (not the local/chatbox callback)
+    // - ordinary combat event, direct strike, positive damage
+    // - skill 10545, foe target, and a player source agent
+    // The timer starts on callback receipt and uses the user's configured
+    // duration. Further matching hits do not restart an active countdown.
+    if (!local_callback && ev->skillid == kWellOfCorruptionSkillId &&
+        ev->is_statechange == 0 && ev->buff == 0 && ev->value > 0 &&
+        ev->result <= 2 && ev->iff == 1 && src != nullptr && src->prof != 0 &&
+        ev->src_master_instid == 0 && dst != nullptr) {
         if (now >= g_well_timer_expires_at_ms) {
             boonpanel::SharedSnapshot config{};
             std::uint32_t duration_ms = kDefaultWellTimerDurationMs;

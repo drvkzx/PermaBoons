@@ -158,14 +158,15 @@ PNGs and resource definitions are in `resources/`.
 
 ### Well of Corruption timer
 
-BoonPanel includes a separate **Well of Corruption** countdown window. It listens
-for the local player's ArcDPS strike-damage event with skill ID `10545`, starts a
-40-second timer from the event timestamp, and uses the existing ArcDPS clock
-mapping (including the 0.1-second fallback delay estimate) so callback latency
-is accounted for. Additional matching events do not restart an active countdown.
-The window can be hidden in Nexus > BoonPanel > Configure. The timer resets on
-map change or ArcDPS module reload.
+BoonPanel listens to ArcDPS's **area combat (`combat`) callback**, which is the
+squad combat feed. It detects Well of Corruption (skill ID `10545`) used by
+any squad player, not just the local player. The event must be a landed direct
+strike against a foe, sourced by a player character (not a minion).
 
+The countdown starts when ArcDPS delivers the squad event and uses the
+user-configured duration (40 seconds by default). Additional matching events
+do not restart an active countdown. The timer resets on map change or ArcDPS
+module reload.
 
 ## Well of Corruption timer window appearance
 
@@ -176,9 +177,6 @@ The timer window now has independent appearance controls in Nexus > BoonPanel > 
 - Timer window font color (including alpha)
 
 These settings are stored in BoonPanel.ini and persist across game restarts.
-
-
-Well of Corruption timer timing: the timer starts at ArcDPS callback receipt time and runs for 38.9 seconds total (40.0 - 1.1). It does not use Arc combat timestamps or the boon-tracking delay calibration. Further matching events do not reset an active timer.
 
 
 ### Nexus font integration
