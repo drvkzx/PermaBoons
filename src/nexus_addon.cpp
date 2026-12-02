@@ -38,9 +38,13 @@ bool g_show_incoming_well_timer = true;
 bool g_woc_hide_background = false;
 bool g_woc_hide_title_bar = false;
 bool g_follow_nexus_font = true;
-float g_woc_window_font_size = 16.0f;
+float g_woc_window_font_size = 16.0f; // legacy shared default; retained for INI migration
+float g_woc_outgoing_font_size = 16.0f;
+float g_woc_incoming_font_size = 16.0f;
 float g_woc_timer_duration_seconds = 40.0f;
-ImVec4 g_woc_window_font_color = ImVec4(1.00f, 1.00f, 1.00f, 1.00f);
+ImVec4 g_woc_outgoing_font_color = ImVec4(1.00f, 1.00f, 1.00f, 1.00f);
+ImVec4 g_woc_incoming_font_color = ImVec4(1.00f, 1.00f, 1.00f, 1.00f);
+ImVec4 g_woc_window_font_color = ImVec4(1.00f, 1.00f, 1.00f, 1.00f); // legacy signature compatibility
 float g_tile_size = 42.0f;
 float g_icon_spacing = 4.0f;
 // Independent text styling for the three text elements drawn in the overlay.
@@ -83,6 +87,15 @@ std::string SettingsSignature() {
     std::snprintf(tail, sizeof(tail), "%.3f|%.3f|",
         g_duration_outline_color.z, g_duration_outline_color.w);
     signature += tail;
+    char well_style[256]{};
+    std::snprintf(well_style, sizeof(well_style),
+        "WOUT%.3f,%.3f,%.3f,%.3f,%.3f|WIN%.3f,%.3f,%.3f,%.3f,%.3f|",
+        g_woc_outgoing_font_size, g_woc_outgoing_font_color.x,
+        g_woc_outgoing_font_color.y, g_woc_outgoing_font_color.z,
+        g_woc_outgoing_font_color.w, g_woc_incoming_font_size,
+        g_woc_incoming_font_color.x, g_woc_incoming_font_color.y,
+        g_woc_incoming_font_color.z, g_woc_incoming_font_color.w);
+    signature += well_style;
     char timer_duration[32]{};
     std::snprintf(timer_duration, sizeof(timer_duration), "WOC%.2f|", g_woc_timer_duration_seconds);
     signature += timer_duration;
@@ -135,14 +148,17 @@ void SaveSettingsIfChanged() {
     write_float("TimerFontSize", g_timer_font_size);
     write_float("StackFontSize", g_stack_font_size);
     write_float("FallbackFontSize", g_fallback_font_size);
-    write_float("WellTimerFontSize", g_woc_window_font_size);
+    write_float("OutgoingWellTimerFontSize", g_woc_outgoing_font_size);
+    write_float("IncomingWellTimerFontSize", g_woc_incoming_font_size);
     write_float("WellTimerDurationSeconds", g_woc_timer_duration_seconds);
 
     const ImVec4 colors[] = {g_timer_font_color, g_stack_font_color,
-        g_fallback_font_color, g_duration_outline_color, g_woc_window_font_color};
+        g_fallback_font_color, g_duration_outline_color,
+        g_woc_outgoing_font_color, g_woc_incoming_font_color};
     const char* color_keys[] = {"TimerFontColor", "StackFontColor",
-        "FallbackFontColor", "DurationOutlineColor", "WellTimerFontColor"};
-    for (std::size_t i = 0; i < 5; ++i) {
+        "FallbackFontColor", "DurationOutlineColor",
+        "OutgoingWellTimerFontColor", "IncomingWellTimerFontColor"};
+    for (std::size_t i = 0; i < 6; ++i) {
         std::snprintf(value, sizeof(value), "%.4f,%.4f,%.4f,%.4f",
             colors[i].x, colors[i].y, colors[i].z, colors[i].w);
         SetIniValue("Appearance", color_keys[i], value);
@@ -203,17 +219,33 @@ void LoadSettings() {
     g_timer_font_size = (std::max)(8.0f, (std::min)(24.0f, read_float("TimerFontSize", g_timer_font_size)));
     g_stack_font_size = (std::max)(8.0f, (std::min)(24.0f, read_float("StackFontSize", g_stack_font_size)));
     g_fallback_font_size = (std::max)(8.0f, (std::min)(24.0f, read_float("FallbackFontSize", g_fallback_font_size)));
-    g_woc_window_font_size = (std::max)(8.0f, (std::min)(36.0f, read_float("WellTimerFontSize", g_woc_window_font_size)));
+    // Migrate the former shared timer font setting into both independent styles.
+    const float legacy_well_font_size = read_float("WellTimerFontSize", g_woc_window_font_size);
+    g_woc_outgoing_font_size = (std::max)(8.0f, (std::min)(36.0f,
+        read_float("OutgoingWellTimerFontSize", legacy_well_font_size)));
+    g_woc_incoming_font_size = (std::max)(8.0f, (std::min)(36.0f,
+        read_float("IncomingWellTimerFontSize", legacy_well_font_size)));
     g_woc_timer_duration_seconds = (std::max)(1.0f, (std::min)(120.0f, read_float("WellTimerDurationSeconds", g_woc_timer_duration_seconds)));
 
     const char* color_keys[] = {"TimerFontColor", "StackFontColor",
-        "FallbackFontColor", "DurationOutlineColor", "WellTimerFontColor"};
+        "FallbackFontColor", "DurationOutlineColor",
+        "OutgoingWellTimerFontColor", "IncomingWellTimerFontColor"};
     ImVec4* colors[] = {&g_timer_font_color, &g_stack_font_color,
-        &g_fallback_font_color, &g_duration_outline_color, &g_woc_window_font_color};
-    for (std::size_t i = 0; i < 5; ++i) {
+        &g_fallback_font_color, &g_duration_outline_color,
+        &g_woc_outgoing_font_color, &g_woc_incoming_font_color};
+    // Old releases stored one shared WellTimerFontColor. Use it as the default
+    // for either new setting when the corresponding independent key is absent.
+    char legacy_color[128] = "1.0000,1.0000,1.0000,1.0000";
+    GetPrivateProfileStringA("Appearance", "WellTimerFontColor", legacy_color,
+        legacy_color, static_cast<DWORD>(sizeof(legacy_color)), g_settings_path.c_str());
+    for (std::size_t i = 0; i < 6; ++i) {
         char text[128]{};
-        std::snprintf(text, sizeof(text), "%.4f,%.4f,%.4f,%.4f",
-            colors[i]->x, colors[i]->y, colors[i]->z, colors[i]->w);
+        if (i >= 4) {
+            std::snprintf(text, sizeof(text), "%s", legacy_color);
+        } else {
+            std::snprintf(text, sizeof(text), "%.4f,%.4f,%.4f,%.4f",
+                colors[i]->x, colors[i]->y, colors[i]->z, colors[i]->w);
+        }
         GetPrivateProfileStringA("Appearance", color_keys[i], text, text,
             static_cast<DWORD>(sizeof(text)), g_settings_path.c_str());
         float r, g, b, a;
@@ -456,19 +488,20 @@ void AddonRender() {
     // first trigger until disabled in Nexus options. They share appearance
     // settings and configured duration, but have separate event expirations.
     auto render_well_timer = [&](const char* title, const char* window_id,
-                                 std::uint64_t expires_at_ms) {
+                                 std::uint64_t expires_at_ms,
+                                 float font_size, const ImVec4& font_color) {
         if (expires_at_ms == 0) return;
         const std::uint64_t remaining_ms = expires_at_ms > now ? expires_at_ms - now : 0;
         ImGuiWindowFlags timer_flags = ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoCollapse;
         if (g_woc_hide_background) timer_flags |= ImGuiWindowFlags_NoBackground;
         if (g_woc_hide_title_bar) timer_flags |= ImGuiWindowFlags_NoTitleBar;
-        ImGui::PushStyleColor(ImGuiCol_Text, g_woc_window_font_color);
+        ImGui::PushStyleColor(ImGuiCol_Text, font_color);
         if (!g_follow_nexus_font) ImGui::PushFont(BoonPanelFont());
         char window_name[128]{};
         std::snprintf(window_name, sizeof(window_name), "%s##%s", title, window_id);
         if (ImGui::Begin(window_name, nullptr, timer_flags)) {
             const float base_font_size = ImGui::GetFontSize();
-            ImGui::SetWindowFontScale(g_woc_window_font_size / base_font_size);
+            ImGui::SetWindowFontScale(font_size / base_font_size);
             ImGui::TextUnformatted(title);
             ImGui::SameLine();
             ImGui::Text("%.1f s", static_cast<double>(remaining_ms) / 1000.0);
@@ -479,9 +512,13 @@ void AddonRender() {
         ImGui::PopStyleColor();
     };
     if (read_ok && g_show_well_timer)
-        render_well_timer("Well of Corruption", "BoonPanelWellTimer", snapshot.well_timer_expires_at_ms);
+        render_well_timer("Well of Corruption", "BoonPanelWellTimer",
+            snapshot.well_timer_expires_at_ms, g_woc_outgoing_font_size,
+            g_woc_outgoing_font_color);
     if (read_ok && g_show_incoming_well_timer)
-        render_well_timer("Incoming Well of Corruption", "BoonPanelIncomingWellTimer", snapshot.incoming_well_timer_expires_at_ms);
+        render_well_timer("Incoming Well of Corruption", "BoonPanelIncomingWellTimer",
+            snapshot.incoming_well_timer_expires_at_ms, g_woc_incoming_font_size,
+            g_woc_incoming_font_color);
 
     if (!g_visible) {
         SaveSettingsIfChanged();
@@ -585,8 +622,14 @@ void AddonOptions() {
     ImGui::Indent();
     ImGui::Checkbox("Hide timer window background", &g_woc_hide_background);
     ImGui::Checkbox("Hide timer window title bar", &g_woc_hide_title_bar);
-    ImGui::SliderFloat("Timer window font size", &g_woc_window_font_size, 8.0f, 36.0f, "%.0f px");
-    ImGui::ColorEdit4("Timer window font color", &g_woc_window_font_color.x);
+    ImGui::TextUnformatted("Outgoing (squad use) timer appearance");
+    ImGui::SliderFloat("Outgoing timer font size", &g_woc_outgoing_font_size, 8.0f, 36.0f, "%.0f px");
+    ImGui::ColorEdit4("Outgoing timer font color", &g_woc_outgoing_font_color.x);
+    ImGui::Spacing();
+    ImGui::TextUnformatted("Incoming (self hit) timer appearance");
+    ImGui::SliderFloat("Incoming timer font size", &g_woc_incoming_font_size, 8.0f, 36.0f, "%.0f px");
+    ImGui::ColorEdit4("Incoming timer font color", &g_woc_incoming_font_color.x);
+    ImGui::Spacing();
     ImGui::SliderFloat("Well timer duration", &g_woc_timer_duration_seconds, 1.0f, 120.0f, "%.1f s");
     ImGui::TextDisabled("Both timers use this duration (default 40.0 seconds).");
     if (g_shared.IsOpen()) {

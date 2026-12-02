@@ -198,3 +198,11 @@ Timer Duration (40 seconds by default), share the timer window appearance
 settings, and do not reset while their respective countdown is active. The
 incoming window can be shown or hidden independently in Nexus → Addons →
 BoonPanel → Configure.
+
+
+## Independent Well timer text appearance
+
+The squad-use (outgoing) and incoming Well of Corruption timer windows now have
+independent font-size and font-color controls in Nexus → Addons → BoonPanel →
+Configure. Existing shared timer font settings in `BoonPanel.ini` are migrated
+to both new controls on first launch, so existing appearance is preserved.
