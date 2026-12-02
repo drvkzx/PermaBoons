@@ -43,6 +43,7 @@ bool SharedState::Open() noexcept {
         view_->feed_seen = 0;
         view_->map_loading = 0;
         view_->well_timer_expires_at_ms = 0;
+        view_->incoming_well_timer_expires_at_ms = 0;
         view_->well_timer_duration_ms = 40000;
         std::memset(&view_->diagnostics, 0, sizeof(view_->diagnostics));
         std::memset(view_->track_count, 0, sizeof(view_->track_count));
@@ -101,6 +102,15 @@ void SharedState::PublishWellTimer(std::uint64_t expires_at_ms) noexcept {
     InterlockedIncrement(&view_->sequence);
 }
 
+void SharedState::PublishIncomingWellTimer(std::uint64_t expires_at_ms) noexcept {
+    if (!view_) return;
+    InterlockedIncrement(&view_->sequence);
+    MemoryBarrier();
+    view_->incoming_well_timer_expires_at_ms = expires_at_ms;
+    MemoryBarrier();
+    InterlockedIncrement(&view_->sequence);
+}
+
 void SharedState::PublishDiagnostics(const SharedDiagnostics& diagnostics) noexcept {
     if (!view_) return;
     InterlockedIncrement(&view_->sequence);
@@ -127,6 +137,7 @@ bool SharedState::Read(SharedSnapshot& out) const noexcept {
         out.feed_seen = view_->feed_seen;
         out.map_loading = view_->map_loading;
         out.well_timer_expires_at_ms = view_->well_timer_expires_at_ms;
+        out.incoming_well_timer_expires_at_ms = view_->incoming_well_timer_expires_at_ms;
         out.well_timer_duration_ms = view_->well_timer_duration_ms;
         out.diagnostics = view_->diagnostics;
         std::memcpy(out.track_count, view_->track_count, sizeof(out.track_count));

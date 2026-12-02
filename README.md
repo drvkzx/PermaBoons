@@ -186,3 +186,15 @@ These settings are stored in BoonPanel.ini and persist across game restarts.
 
 
 Well of Corruption timer duration is configurable in Nexus → BoonPanel → Configure. It defaults to 40.0 seconds, can be adjusted from 1.0 to 120.0 seconds, and is saved in BoonPanel.ini. No historical ArcDPS delay compensation is applied to this timer.
+
+## Incoming Well of Corruption timer
+
+The Well of Corruption timer now has a second, independent window for incoming
+hits. It starts when the local player receives positive direct strike damage
+from skill ID `10545` in the ArcDPS area/squad combat feed. The source must not
+be the local player and the event must identify the local player as the target.
+Both outgoing squad-use and incoming-hit windows use the configurable Well
+Timer Duration (40 seconds by default), share the timer window appearance
+settings, and do not reset while their respective countdown is active. The
+incoming window can be shown or hidden independently in Nexus → Addons →
+BoonPanel → Configure.

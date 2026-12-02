@@ -25,6 +25,7 @@ bool g_feed_seen = false;
 bool g_map_loading = false;
 std::uint32_t g_synthetic_id = 1;
 std::uint64_t g_well_timer_expires_at_ms = 0;
+std::uint64_t g_incoming_well_timer_expires_at_ms = 0;
 constexpr std::uint32_t kWellOfCorruptionSkillId = 10545;
 constexpr std::uint32_t kDefaultWellTimerDurationMs = 40000;
 
@@ -231,10 +232,32 @@ void OnCombatEvent(ArcCbtEvent* ev, ArcAgent* src, ArcAgent* dst,
         }
     }
 
+    // Incoming Well timer: the local player is struck by an enemy's direct
+    // Well of Corruption damage. Keep this independent from the squad-use
+    // timer above; both timers share the configured duration but never reset
+    // one another. Squad combat callback includes incoming hits on self.
+    if (!local_callback && ev->skillid == kWellOfCorruptionSkillId &&
+        ev->is_statechange == 0 && ev->buff == 0 && ev->value > 0 &&
+        ev->result <= 2 && ev->iff == 0 && src != nullptr && !IsSelf(src) &&
+        ev->src_master_instid == 0 && dst != nullptr && IsLocalTarget(ev, dst)) {
+        if (now >= g_incoming_well_timer_expires_at_ms) {
+            boonpanel::SharedSnapshot config{};
+            std::uint32_t duration_ms = kDefaultWellTimerDurationMs;
+            if (g_shared.Read(config) && config.well_timer_duration_ms >= 1000 &&
+                config.well_timer_duration_ms <= 120000) {
+                duration_ms = config.well_timer_duration_ms;
+            }
+            g_incoming_well_timer_expires_at_ms = now + duration_ms;
+            g_shared.PublishIncomingWellTimer(g_incoming_well_timer_expires_at_ms);
+        }
+    }
+
     if (ev->is_statechange == CBTS_MAPCHANGE) {
         g_map_loading = true;
         g_well_timer_expires_at_ms = 0;
+        g_incoming_well_timer_expires_at_ms = 0;
         g_shared.PublishWellTimer(0);
+        g_shared.PublishIncomingWellTimer(0);
         for (auto& boon_stacks : g_tracked) boon_stacks.clear();
         g_shared.PublishDiagnostics(g_diag);
         PublishSnapshot(now);
@@ -337,7 +360,9 @@ ArcDpsExports* ArcModInit() {
         g_feed_seen = false;
         g_map_loading = false;
         g_well_timer_expires_at_ms = 0;
+        g_incoming_well_timer_expires_at_ms = 0;
         g_shared.PublishWellTimer(0);
+        g_shared.PublishIncomingWellTimer(0);
         g_diag = {};
         g_diag.bridge_open = bridge_ok ? 1 : 0;
         g_seen_event_ids.clear();
@@ -365,7 +390,9 @@ void ArcModRelease() {
         g_feed_seen = false;
         g_map_loading = false;
         g_well_timer_expires_at_ms = 0;
+        g_incoming_well_timer_expires_at_ms = 0;
         g_shared.PublishWellTimer(0);
+        g_shared.PublishIncomingWellTimer(0);
         g_diag = {};
         g_seen_event_ids.clear();
         g_seen_order.clear();

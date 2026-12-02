@@ -34,6 +34,7 @@ std::array<bool, boonpanel::kBoonCount> g_boon_enabled = [] {
 bool g_horizontal_layout = true;
 bool g_sort_by_category = false;
 bool g_show_well_timer = true;
+bool g_show_incoming_well_timer = true;
 bool g_woc_hide_background = false;
 bool g_woc_hide_title_bar = false;
 bool g_follow_nexus_font = true;
@@ -61,10 +62,10 @@ std::string SettingsSignature() {
     char buffer[2048]{};
     int used = std::snprintf(
         buffer, sizeof(buffer),
-        "%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%.3f|%.3f|%.3f|%.3f|%.3f|%.3f|%.3f|%.3f|%.3f|%.3f|%.3f|%.3f|",
+        "%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%.3f|%.3f|%.3f|%.3f|%.3f|%.3f|%.3f|%.3f|%.3f|%.3f|%.3f|%.3f|%.3f|",
         g_visible, g_hide_title_bar, g_show_duration, g_show_inactive,
         g_show_stack_counts, g_horizontal_layout, g_sort_by_category, g_show_well_timer,
-        g_woc_hide_background, g_woc_hide_title_bar, g_follow_nexus_font, g_tile_size, g_icon_spacing,
+        g_show_incoming_well_timer, g_woc_hide_background, g_woc_hide_title_bar, g_follow_nexus_font, g_tile_size, g_icon_spacing,
         g_timer_font_size, g_stack_font_size, g_fallback_font_size, g_woc_window_font_size,
         g_woc_window_font_color.x, g_woc_window_font_color.y,
         g_woc_window_font_color.z, g_woc_window_font_color.w,
@@ -119,6 +120,7 @@ void SaveSettingsIfChanged() {
     write_bool("HorizontalLayout", g_horizontal_layout);
     write_bool("SortByCategory", g_sort_by_category);
     write_bool("ShowWellOfCorruptionTimer", g_show_well_timer);
+    write_bool("ShowIncomingWellOfCorruptionTimer", g_show_incoming_well_timer);
     write_bool("WellTimerHideBackground", g_woc_hide_background);
     write_bool("WellTimerHideTitleBar", g_woc_hide_title_bar);
     write_bool("FollowNexusFont", g_follow_nexus_font);
@@ -186,6 +188,7 @@ void LoadSettings() {
     g_horizontal_layout = read_bool("General", "HorizontalLayout", g_horizontal_layout);
     g_sort_by_category = read_bool("General", "SortByCategory", g_sort_by_category);
     g_show_well_timer = read_bool("General", "ShowWellOfCorruptionTimer", g_show_well_timer);
+    g_show_incoming_well_timer = read_bool("General", "ShowIncomingWellOfCorruptionTimer", g_show_incoming_well_timer);
     g_woc_hide_background = read_bool("General", "WellTimerHideBackground", g_woc_hide_background);
     g_woc_hide_title_bar = read_bool("General", "WellTimerHideTitleBar", g_woc_hide_title_bar);
     g_follow_nexus_font = read_bool("General", "FollowNexusFont", g_follow_nexus_font);
@@ -449,20 +452,24 @@ void AddonRender() {
     }
     const std::uint64_t now = boonpanel::TickNowMs();
 
-    // Independent window: it remains visible at 0.0 after the first trigger,
-    // until the user hides it in Nexus options. Countdown is event-time based.
-    if (read_ok && g_show_well_timer && snapshot.well_timer_expires_at_ms != 0) {
-        const std::uint64_t remaining_ms = snapshot.well_timer_expires_at_ms > now
-            ? snapshot.well_timer_expires_at_ms - now : 0;
+    // Two independent timer windows. Each remains visible at 0.0 after its
+    // first trigger until disabled in Nexus options. They share appearance
+    // settings and configured duration, but have separate event expirations.
+    auto render_well_timer = [&](const char* title, const char* window_id,
+                                 std::uint64_t expires_at_ms) {
+        if (expires_at_ms == 0) return;
+        const std::uint64_t remaining_ms = expires_at_ms > now ? expires_at_ms - now : 0;
         ImGuiWindowFlags timer_flags = ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoCollapse;
         if (g_woc_hide_background) timer_flags |= ImGuiWindowFlags_NoBackground;
         if (g_woc_hide_title_bar) timer_flags |= ImGuiWindowFlags_NoTitleBar;
         ImGui::PushStyleColor(ImGuiCol_Text, g_woc_window_font_color);
         if (!g_follow_nexus_font) ImGui::PushFont(BoonPanelFont());
-        if (ImGui::Begin("Well of Corruption##BoonPanelWellTimer", nullptr, timer_flags)) {
+        char window_name[128]{};
+        std::snprintf(window_name, sizeof(window_name), "%s##%s", title, window_id);
+        if (ImGui::Begin(window_name, nullptr, timer_flags)) {
             const float base_font_size = ImGui::GetFontSize();
             ImGui::SetWindowFontScale(g_woc_window_font_size / base_font_size);
-            ImGui::TextUnformatted("Well of Corruption");
+            ImGui::TextUnformatted(title);
             ImGui::SameLine();
             ImGui::Text("%.1f s", static_cast<double>(remaining_ms) / 1000.0);
             ImGui::SetWindowFontScale(1.0f);
@@ -470,7 +477,11 @@ void AddonRender() {
         ImGui::End();
         if (!g_follow_nexus_font) ImGui::PopFont();
         ImGui::PopStyleColor();
-    }
+    };
+    if (read_ok && g_show_well_timer)
+        render_well_timer("Well of Corruption", "BoonPanelWellTimer", snapshot.well_timer_expires_at_ms);
+    if (read_ok && g_show_incoming_well_timer)
+        render_well_timer("Incoming Well of Corruption", "BoonPanelIncomingWellTimer", snapshot.incoming_well_timer_expires_at_ms);
 
     if (!g_visible) {
         SaveSettingsIfChanged();
@@ -569,14 +580,15 @@ void AddonOptions() {
     ImGui::Checkbox("Show boon durations", &g_show_duration);
     ImGui::Checkbox("Show stack counts", &g_show_stack_counts);
     ImGui::Checkbox("Show inactive boon icons", &g_show_inactive);
-    ImGui::Checkbox("Show Well of Corruption timer window", &g_show_well_timer);
+    ImGui::Checkbox("Show Well of Corruption timer window (squad use)", &g_show_well_timer);
+    ImGui::Checkbox("Show incoming Well of Corruption timer window", &g_show_incoming_well_timer);
     ImGui::Indent();
     ImGui::Checkbox("Hide timer window background", &g_woc_hide_background);
     ImGui::Checkbox("Hide timer window title bar", &g_woc_hide_title_bar);
     ImGui::SliderFloat("Timer window font size", &g_woc_window_font_size, 8.0f, 36.0f, "%.0f px");
     ImGui::ColorEdit4("Timer window font color", &g_woc_window_font_color.x);
     ImGui::SliderFloat("Well timer duration", &g_woc_timer_duration_seconds, 1.0f, 120.0f, "%.1f s");
-    ImGui::TextDisabled("Default: 40.0 seconds. No ArcDPS delay compensation is applied.");
+    ImGui::TextDisabled("Both timers use this duration (default 40.0 seconds).");
     if (g_shared.IsOpen()) {
         const auto duration_ms = static_cast<std::uint32_t>(g_woc_timer_duration_seconds * 1000.0f + 0.5f);
         g_shared.SetWellTimerDuration(duration_ms);
