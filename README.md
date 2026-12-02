@@ -206,3 +206,4 @@ The squad-use (outgoing) and incoming Well of Corruption timer windows now have
 independent font-size and font-color controls in Nexus → Addons → BoonPanel →
 Configure. Existing shared timer font settings in `BoonPanel.ini` are migrated
 to both new controls on first launch, so existing appearance is preserved.
+\n\n### Well timer window visibility\nBoth outgoing and incoming Well of Corruption timer windows are displayed only while their countdown is active. Once a countdown reaches zero, its window is hidden automatically; it will appear again when a new eligible event starts that timer.\n

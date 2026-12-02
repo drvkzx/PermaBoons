@@ -484,13 +484,13 @@ void AddonRender() {
     }
     const std::uint64_t now = boonpanel::TickNowMs();
 
-    // Two independent timer windows. Each remains visible at 0.0 after its
-    // first trigger until disabled in Nexus options. They share appearance
-    // settings and configured duration, but have separate event expirations.
+    // Two independent timer windows. Keep them visible throughout squad combat,
+    // even after the countdown reaches zero; hide and clear them when the squad
+    // leaves combat. They share configured duration but have separate timers.
     auto render_well_timer = [&](const char* title, const char* window_id,
                                  std::uint64_t expires_at_ms,
                                  float font_size, const ImVec4& font_color) {
-        if (expires_at_ms == 0) return;
+        if (snapshot.squad_in_combat == 0 || expires_at_ms == 0) return;
         const std::uint64_t remaining_ms = expires_at_ms > now ? expires_at_ms - now : 0;
         ImGuiWindowFlags timer_flags = ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoCollapse;
         if (g_woc_hide_background) timer_flags |= ImGuiWindowFlags_NoBackground;

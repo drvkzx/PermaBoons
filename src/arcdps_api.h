@@ -64,6 +64,8 @@ using ArcCombatLocal = void (*)(ArcCbtEvent*, ArcAgent*, ArcAgent*, char*,
 using ArcCombatArea = void (*)(ArcCbtEvent*, ArcAgent*, ArcAgent*, const char*,
                                std::uint64_t, std::uint64_t);
 
+inline constexpr std::uint8_t CBTS_ENTERCOMBAT = 1;
+inline constexpr std::uint8_t CBTS_EXITCOMBAT = 2;
 inline constexpr std::uint8_t CBTS_BUFFINITIAL = 18;
 inline constexpr std::uint8_t CBTS_BUFFACTIVE = 27;
 inline constexpr std::uint8_t CBTS_BUFFDEACTIVE = 28;

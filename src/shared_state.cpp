@@ -42,6 +42,7 @@ bool SharedState::Open() noexcept {
         view_->version = kSharedVersion;
         view_->feed_seen = 0;
         view_->map_loading = 0;
+        view_->squad_in_combat = 0;
         view_->well_timer_expires_at_ms = 0;
         view_->incoming_well_timer_expires_at_ms = 0;
         view_->well_timer_duration_ms = 40000;
@@ -93,6 +94,15 @@ void SharedState::SetWellTimerDuration(std::uint32_t duration_ms) noexcept {
     InterlockedIncrement(&view_->sequence);
 }
 
+void SharedState::SetSquadInCombat(bool in_combat) noexcept {
+    if (!view_) return;
+    InterlockedIncrement(&view_->sequence);
+    MemoryBarrier();
+    view_->squad_in_combat = in_combat ? 1u : 0u;
+    MemoryBarrier();
+    InterlockedIncrement(&view_->sequence);
+}
+
 void SharedState::PublishWellTimer(std::uint64_t expires_at_ms) noexcept {
     if (!view_) return;
     InterlockedIncrement(&view_->sequence);
@@ -136,6 +146,7 @@ bool SharedState::Read(SharedSnapshot& out) const noexcept {
         out.version = view_->version;
         out.feed_seen = view_->feed_seen;
         out.map_loading = view_->map_loading;
+        out.squad_in_combat = view_->squad_in_combat;
         out.well_timer_expires_at_ms = view_->well_timer_expires_at_ms;
         out.incoming_well_timer_expires_at_ms = view_->incoming_well_timer_expires_at_ms;
         out.well_timer_duration_ms = view_->well_timer_duration_ms;

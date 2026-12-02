@@ -8,7 +8,7 @@
 namespace boonpanel {
 
 inline constexpr std::uint32_t kSharedMagic = 0x42504E4Cu; // "BPNL"
-inline constexpr std::uint32_t kSharedVersion = 7;
+inline constexpr std::uint32_t kSharedVersion = 8;
 inline constexpr std::size_t kMaxTrackedStacks = 128;
 
 // Shared between the Nexus-loaded copy and the ArcDPS-loaded copy of this DLL.
@@ -38,6 +38,7 @@ struct SharedSnapshot {
     std::uint32_t version;
     std::uint32_t feed_seen;
     std::uint32_t map_loading;
+    std::uint32_t squad_in_combat;
     std::uint64_t well_timer_expires_at_ms;
     std::uint64_t incoming_well_timer_expires_at_ms;
     std::uint32_t well_timer_duration_ms;
@@ -62,6 +63,7 @@ public:
     void PublishWellTimer(std::uint64_t expires_at_ms) noexcept;
     void PublishIncomingWellTimer(std::uint64_t expires_at_ms) noexcept;
     void SetWellTimerDuration(std::uint32_t duration_ms) noexcept;
+    void SetSquadInCombat(bool in_combat) noexcept;
 
     void Publish(const std::uint32_t* track_count,
                  const std::uint64_t* flattened_expiries,

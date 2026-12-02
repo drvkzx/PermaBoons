@@ -9,6 +9,7 @@
 #include <unordered_set>
 #include <mutex>
 #include <unordered_map>
+#include <unordered_set>
 #include <cstdint>
 
 namespace {
@@ -26,6 +27,7 @@ bool g_map_loading = false;
 std::uint32_t g_synthetic_id = 1;
 std::uint64_t g_well_timer_expires_at_ms = 0;
 std::uint64_t g_incoming_well_timer_expires_at_ms = 0;
+std::unordered_set<std::uint16_t> g_squad_agents_in_combat;
 constexpr std::uint32_t kWellOfCorruptionSkillId = 10545;
 constexpr std::uint32_t kDefaultWellTimerDurationMs = 40000;
 
@@ -206,6 +208,38 @@ void OnCombatEvent(ArcCbtEvent* ev, ArcAgent* src, ArcAgent* dst,
         return;
     }
 
+    // Track squad combat state from ArcDPS area-feed enter/exit notifications.
+    // These state changes identify the player agent by instance ID. Keep a set
+    // rather than reacting to a single exit event, since squad members can
+    // leave combat at different times.
+    if (!local_callback && (ev->is_statechange == CBTS_ENTERCOMBAT ||
+                            ev->is_statechange == CBTS_EXITCOMBAT)) {
+        const std::uint16_t agent_instid = ev->src_instid != 0
+            ? ev->src_instid : ev->dst_instid;
+        const bool is_player_agent = (src != nullptr && src->prof != 0) ||
+                                     (dst != nullptr && dst->prof != 0);
+        if (agent_instid != 0 && is_player_agent) {
+            if (ev->is_statechange == CBTS_ENTERCOMBAT) {
+                g_squad_agents_in_combat.insert(agent_instid);
+            } else {
+                g_squad_agents_in_combat.erase(agent_instid);
+            }
+            const bool squad_in_combat = !g_squad_agents_in_combat.empty();
+            g_shared.SetSquadInCombat(squad_in_combat);
+            if (!squad_in_combat) {
+                // End both timer windows with the squad encounter. A later
+                // encounter starts with clean timers, regardless of expiry.
+                g_well_timer_expires_at_ms = 0;
+                g_incoming_well_timer_expires_at_ms = 0;
+                g_shared.PublishWellTimer(0);
+                g_shared.PublishIncomingWellTimer(0);
+            }
+        }
+        g_shared.PublishDiagnostics(g_diag);
+        PublishSnapshot(now);
+        return;
+    }
+
     // The ArcDPS area combat callback is the squad combat feed. Use it for
     // Well of Corruption so casts from any squad player can start the timer,
     // not only casts from the local player (combat_local).
@@ -256,6 +290,8 @@ void OnCombatEvent(ArcCbtEvent* ev, ArcAgent* src, ArcAgent* dst,
         g_map_loading = true;
         g_well_timer_expires_at_ms = 0;
         g_incoming_well_timer_expires_at_ms = 0;
+        g_squad_agents_in_combat.clear();
+        g_shared.SetSquadInCombat(false);
         g_shared.PublishWellTimer(0);
         g_shared.PublishIncomingWellTimer(0);
         for (auto& boon_stacks : g_tracked) boon_stacks.clear();
@@ -361,6 +397,8 @@ ArcDpsExports* ArcModInit() {
         g_map_loading = false;
         g_well_timer_expires_at_ms = 0;
         g_incoming_well_timer_expires_at_ms = 0;
+        g_squad_agents_in_combat.clear();
+        g_shared.SetSquadInCombat(false);
         g_shared.PublishWellTimer(0);
         g_shared.PublishIncomingWellTimer(0);
         g_diag = {};
@@ -391,6 +429,8 @@ void ArcModRelease() {
         g_map_loading = false;
         g_well_timer_expires_at_ms = 0;
         g_incoming_well_timer_expires_at_ms = 0;
+        g_squad_agents_in_combat.clear();
+        g_shared.SetSquadInCombat(false);
         g_shared.PublishWellTimer(0);
         g_shared.PublishIncomingWellTimer(0);
         g_diag = {};
